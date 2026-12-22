@@ -2,6 +2,7 @@
 Base class for trajectory terms computation.
 Contains constants, initialization, helpers, dispatcher, and I/O.
 """
+import inspect
 import numpy as np
 import logging
 import h5py
@@ -165,6 +166,15 @@ class TrajectoryTermsComputerBase:
             return 1 / self.grid_param['c'][1]
         elif self.traj_param['trajectory_method'] == "linear_z":
             return 1 / self.grid_param['c'][2]
+
+    def _is_periodic(self, required_terms):
+        """Trajectories in the simulation box are periodic, measured ones are not."""
+        if self.traj_param.get('trajectory_method') != 'experimental':
+            return True
+        for term_name in required_terms:
+            if 'periodic' not in inspect.signature(TERMS[term_name].calc_incr_traj).parameters:
+                logger.warning(f"  [WARNING] Term {term_name} still treats the measured signal as periodic")
+        return False
 
     def compute_all_terms_for_laws(self, dic_quantities: dict = None, laws: list = None, filename: str = "terms_trajectory.h5"):
         """

@@ -198,12 +198,13 @@ def trajectory_linear_minus_z(t: np.ndarray, x_pos: int, y_pos: int,
 
 def trajectory_linear_xy(t: np.ndarray, x_pos: int, y_pos: int, z_pos: int, N: np.ndarray, Ninterp: int) -> np.ndarray:
     """
-    Linear trajectory along the diagonal in the xy-plane (indices).
+    Linear trajectory along the diagonal (+x, -y) in the xy-plane (indices),
+    wrapped at the periodic boundaries.
     
     Parameters:
     -----------
     t : np.ndarray
-        Trajectory parameter (0 to min(N[0], N[1])-1)
+        Trajectory parameter (0 to lcm(N[0], N[1])-1)
     x_pos : int
         Fixed position on x (index)
     y_pos : int
@@ -222,10 +223,10 @@ def trajectory_linear_xy(t: np.ndarray, x_pos: int, y_pos: int, z_pos: int, N: n
     y = y_pos - t
     z = np.full_like(t, z_pos, dtype=int)
     
-    # Clip to grid limits
-    x = np.clip(x, 0, N[0]-1).astype(int) % N[0]
-    y = np.clip(y, 0, N[1]-1).astype(int) % N[1]
-    z = np.clip(z, 0, N[2]-1).astype(int) % N[2]
+    # Periodic box
+    x = np.floor(x).astype(int) % N[0]
+    y = np.floor(y).astype(int) % N[1]
+    z = z % N[2]
     
     return np.array([x, y, z]).T
 
@@ -323,8 +324,8 @@ def generate_all_trajectory_kwargs_linear_xy(N: np.ndarray, step: int) -> list:
     """
     Generate all possible trajectory_kwargs combinations for linear_xy trajectory.
 
-    Creates a trajectory for each z position in the grid, covering all possible
-    fixed planes perpendicular to the xy diagonal trajectory.
+    Creates distinct diagonals (x_pos + y_pos differs, modulo the box) in each
+    z plane. There are gcd(N[0], N[1]) of them per plane.
 
     Parameters:
     -----------
@@ -335,15 +336,15 @@ def generate_all_trajectory_kwargs_linear_xy(N: np.ndarray, step: int) -> list:
 
     Returns:
     -------
-    list : List of dictionaries with all z_pos values
+    list : List of dictionaries with all (x_pos, y_pos, z_pos) combinations
     """
     trajectory_kwargs_list = []
 
     for z_pos in range(0, N[2], step):
-        for x_pos, y_pos in zip(range(0, N[0], step), range(N[1]-1, -1, -step)):
+        for x_pos in range(0, np.gcd(N[0], N[1]), step):
             trajectory_kwargs_list.append({
                 'x_pos': int(x_pos),
-                'y_pos': int(y_pos),
+                'y_pos': int(N[1] - 1),
                 'z_pos': int(z_pos)
             })
 

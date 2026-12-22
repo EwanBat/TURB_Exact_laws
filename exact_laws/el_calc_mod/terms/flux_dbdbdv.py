@@ -5,7 +5,7 @@ import numpy as np
 from scipy.signal import filtfilt, butter
 
 from ...mathematical_tools import fourier_transform as ft
-from .abstract_term import AbstractTerm, calc_flux_with_numba, calc_flux_with_numba_traj, calc_flux_with_numba_traj_filter
+from .abstract_term import AbstractTerm, calc_flux_with_numba, calc_flux_with_numba_traj, calc_flux_with_numba_traj_filter, calc_flux_with_numba_traj_open, lowpass_by_lag
 
 class FluxDbdbdv(AbstractTerm):
     def __init__(self):
@@ -64,32 +64,21 @@ class FluxDbdbdv(AbstractTerm):
         lIbz = filtfilt(b, a, Ibz)
         return calc_flux_with_numba(calc_in_point_with_sympy, *vector, *cube_size, lvx, lvy, lvz, lIbx, lIby, lIbz)
         
-    def calc_incr_traj(self, n_points, n_trajectories, vx, vy, vz, Ibx, Iby, Ibz, **kwarg):
-        return calc_flux_with_numba_traj(calc_in_point_with_sympy_traj, n_points, n_trajectories, vx, vy, vz, Ibx, Iby, Ibz)
+    def calc_incr_traj(self, n_points, n_trajectories, vx, vy, vz, Ibx, Iby, Ibz, periodic=True, **kwarg):
+        kernel = calc_flux_with_numba_traj if periodic else calc_flux_with_numba_traj_open
+        return kernel(calc_in_point_with_sympy_traj, n_points, n_trajectories, vx, vy, vz, Ibx, Iby, Ibz)
 
     def calc_filter(self, n_points, n_trajectories, fs, vx, vy, vz, Ibx, Iby, Ibz, **kwarg):
         acc = np.zeros((3, n_trajectories, n_points))
-        order = 4
-        for dl in range(n_points):
-            if dl > 2:
-                wn = fs / dl
-            else:
-                wn = fs / 3
-            b, a = butter(order, wn, btype='low', fs=fs)
-            vx = filtfilt(b, a, vx, axis=-1)
-            vy = filtfilt(b, a, vy, axis=-1)
-            vz = filtfilt(b, a, vz, axis=-1)
-            Ibx = filtfilt(b, a, Ibx, axis=-1)
-            Iby = filtfilt(b, a, Iby, axis=-1)
-            Ibz = filtfilt(b, a, Ibz, axis=-1)
-            acc[:, :, dl] = calc_flux_with_numba_traj_filter(calc_in_point_with_sympy_traj, dl, n_points, n_trajectories, vx, vy, vz, Ibx, Iby, Ibz)
+        for dl, filtered in lowpass_by_lag(n_points, vx, vy, vz, Ibx, Iby, Ibz):
+            acc[:, :, dl] = calc_flux_with_numba_traj_filter(calc_in_point_with_sympy_traj, dl, n_points, n_trajectories, *filtered)
         return acc
 
     def calc_fourier(self, vx, vy, vz, Ibx, Iby, Ibz, traj=False,**kwarg) -> List:
         return calc_with_fourier(vx, vy, vz, Ibx, Iby, Ibz, traj=traj)
     
     def variables(self, nbsatellite=1, method=None) -> List[str]:
-        if nbsatellite == 4 and method == "fourier":
+        if nbsatellite in (4, 9) and method == "fourier":
             return ['v', 'Ib', 'Igradb', 'gradv']
         else:
             return ['v', 'Ib']
@@ -134,7 +123,7 @@ class FluxDbdbdv(AbstractTerm):
         fdzbz = transform(Idzbz)
 
         flux_xx = inv_transform(fbxbx*np.conj(fdxvx) + np.conj(fbxbx)*fdxvx + 2*(fbxvx*np.conj(fdxbx) + np.conj(fbxvx)*fdxbx))
-        flux_xy = inv_transform(fbyvy*np.conj(fdxvx) + np.conj(fbyvy)*fdxvx + 2*(fbyvx*np.conj(fdxby) + np.conj(fbyvx)*fdxby))
+        flux_xy = inv_transform(fbyby*np.conj(fdxvx) + np.conj(fbyby)*fdxvx + 2*(fbyvx*np.conj(fdxby) + np.conj(fbyvx)*fdxby))
         flux_xz = inv_transform(fbzbz*np.conj(fdxvx) + np.conj(fbzbz)*fdxvx + 2*(fbzvx*np.conj(fdxbz) + np.conj(fbzvx)*fdxbz))
 
         flux_yx = inv_transform(fbxbx*np.conj(fdyvy) + np.conj(fbxbx)*fdyvy + 2*(fbxvy*np.conj(fdybx) + np.conj(fbxvy)*fdybx))

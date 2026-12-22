@@ -36,6 +36,7 @@ class TrajectoryTermsIncrementalMixin:
         n_points = self.traj_param["n_points"]
         n_trajectories = self.traj_param["n_trajectories"]
         filter_enabled = self.run_params.get('filter_enabled', False)
+        periodic = self._is_periodic(required_terms)
         computed = []
         missing = []
 
@@ -54,7 +55,7 @@ class TrajectoryTermsIncrementalMixin:
                         n_points, n_trajectories, fs, **merged_quantities)
                 else:
                     result['sat_0'][term_name] = term_obj.calc_incr_traj(
-                        n_points, n_trajectories, **merged_quantities)
+                        n_points, n_trajectories, periodic=periodic, **merged_quantities)
                 computed.append(term_name)
             except Exception as e:
                 missing.append(term_name)
@@ -93,6 +94,7 @@ class TrajectoryTermsIncrementalMixin:
         n_points = self.traj_param["n_points"]
         n_trajectories = self.traj_param["n_trajectories"]
         filter_enabled = self.run_params.get('filter_enabled', False)
+        periodic = self._is_periodic(required_terms)
 
         set_num_threads(self.run_params.get('max_workers', 1))
 
@@ -119,7 +121,7 @@ class TrajectoryTermsIncrementalMixin:
                             n_points, n_trajectories, fs, **merged_quantities)
                     else:
                         result[sat2][term_name] = term_obj.calc_incr_traj(
-                            n_points, n_trajectories, **merged_quantities)
+                            n_points, n_trajectories, periodic=periodic, **merged_quantities)
                     computed.append(term_name)
                 except Exception as e:
                     missing.append(term_name)
@@ -135,7 +137,7 @@ class TrajectoryTermsIncrementalMixin:
                                 n_points, n_trajectories, fs, **merged_quantities)
                         else:
                             result[sat2][term_name] = term_obj.calc_incr_traj(
-                                n_points, n_trajectories, **merged_quantities)
+                                n_points, n_trajectories, periodic=periodic, **merged_quantities)
                         computed.append(term_name)
                     except Exception as e:
                         missing.append(term_name)
@@ -176,6 +178,7 @@ class TrajectoryTermsIncrementalMixin:
         n_points = self.traj_param["n_points"]
         n_trajectories = self.traj_param["n_trajectories"]
         filter_enabled = self.run_params.get('filter_enabled', False)
+        periodic = self._is_periodic(required_terms)
 
         set_num_threads(self.run_params.get('max_workers', 1))
 
@@ -204,7 +207,7 @@ class TrajectoryTermsIncrementalMixin:
                             n_points, n_trajectories, fs, **merged_quantities)
                     else:
                         result[sat2][term_name] = term_obj.calc_incr_traj(
-                            n_points, n_trajectories, **merged_quantities)
+                            n_points, n_trajectories, periodic=periodic, **merged_quantities)
                     computed.append(term_name)
                 except Exception as e:
                     missing.append(term_name)
@@ -234,7 +237,7 @@ class TrajectoryTermsIncrementalMixin:
                         n_points, n_trajectories, fs, **merged_quantities)
                 else:
                     result['sat_0'][term_name] = term_obj.calc_incr_traj(
-                        n_points, n_trajectories, **merged_quantities)
+                        n_points, n_trajectories, periodic=periodic, **merged_quantities)
                 if self.verbose:
                     logger.info(f"  [OK] Source term {term_name} computed from sat_0")
             except Exception as e:

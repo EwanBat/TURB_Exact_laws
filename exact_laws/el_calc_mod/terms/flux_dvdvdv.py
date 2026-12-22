@@ -5,7 +5,7 @@ import numpy as np
 from scipy.signal import filtfilt, butter
 
 from ...mathematical_tools import fourier_transform as ft
-from .abstract_term import AbstractTerm, calc_flux_with_numba, calc_flux_with_numba_traj, calc_flux_with_numba_traj_filter
+from .abstract_term import AbstractTerm, calc_flux_with_numba, calc_flux_with_numba_traj, calc_flux_with_numba_traj_filter, calc_flux_with_numba_traj_open, lowpass_by_lag
 
 class FluxDvdvdv(AbstractTerm):
     def __init__(self):
@@ -55,29 +55,21 @@ class FluxDvdvdv(AbstractTerm):
         lvz = filtfilt(b, a, vz)
         return calc_flux_with_numba(calc_in_point_with_sympy, *vector, *cube_size, lvx, lvy, lvz)
     
-    def calc_incr_traj(self, n_points, n_trajectories, vx, vy, vz, **kwarg):
-        return calc_flux_with_numba_traj(calc_in_point_with_sympy_traj, n_points, n_trajectories, vx, vy, vz)
+    def calc_incr_traj(self, n_points, n_trajectories, vx, vy, vz, periodic=True, **kwarg):
+        kernel = calc_flux_with_numba_traj if periodic else calc_flux_with_numba_traj_open
+        return kernel(calc_in_point_with_sympy_traj, n_points, n_trajectories, vx, vy, vz)
 
     def calc_filter(self, n_points, n_trajectories, fs, vx, vy, vz, **kwarg):
         acc = np.zeros((3, n_trajectories, n_points))
-        order = 4
-        for dl in range(n_points):
-            if dl > 2:
-                wn = fs / dl
-            else:
-                wn = fs / 3
-            b, a = butter(order, wn, btype='low', fs=fs)
-            vx = filtfilt(b, a, vx, axis=-1)
-            vy = filtfilt(b, a, vy, axis=-1)
-            vz = filtfilt(b, a, vz, axis=-1)
-            acc[:, :, dl] = calc_flux_with_numba_traj_filter(calc_in_point_with_sympy_traj, dl, n_points, n_trajectories, vx, vy, vz)
+        for dl, filtered in lowpass_by_lag(n_points, vx, vy, vz):
+            acc[:, :, dl] = calc_flux_with_numba_traj_filter(calc_in_point_with_sympy_traj, dl, n_points, n_trajectories, *filtered)
         return acc
 
     def calc_fourier(self, vx, vy, vz, traj=False, **kwarg) -> List:
         return calc_with_fourier(vx, vy, vz, traj=traj)
 
     def variables(self, nbsatellite=1, method=None) -> List[str]:
-        if nbsatellite == 4 and method == "fourier":
+        if nbsatellite in (4, 9) and method == "fourier":
             return ['v', 'gradv']
         else:
             return ['v']

@@ -195,9 +195,11 @@ def gradient_9satellite(dic_quant, quantity_name, traj_param, grid_param):
     """
     Compute the first derivative of a term along a trajectory for 9 satellites.
 
-    Uses the cluster shape directly: the satellites lie along the known axes
-    (sat_1/2 along +-x, sat_3/4 along +-y, sat_5/6 along +-z), so each spatial
-    derivative is a second-order central difference between the opposite pair.
+    Uses the cluster shape directly: the satellites lie along the known axes.
+    - star : sat_1/2 at +-x, sat_3/4 at +-y, sat_5/6 at +-z, second-order
+      central difference on each axis.
+    - cross: sat_1/2/3 at -2,-1,+1 in x, sat_4/5/6 at -2,-1,+1 in y (third-order
+      difference with sat_0), sat_7/8 at -1,+1 in z (second-order).
 
     Parameters:
     -----------
@@ -238,9 +240,9 @@ def gradient_9satellite(dic_quant, quantity_name, traj_param, grid_param):
 
     if traj_param['formation'] == 'cross':
         gradient_para = np.stack([
-            (-q3 + 8*q0 -8*q2 + q1) / (12*dx),   # d/dx
-            (-q6 + 8*q0 -8*q5 + q4) / (12*dy),   # d/dy
-            (q7 - q8) / (2*dz),   # d/dz
+            (q1 - 6*q2 + 3*q0 + 2*q3) / (6*dx),   # d/dx
+            (q4 - 6*q5 + 3*q0 + 2*q6) / (6*dy),   # d/dy
+            (q8 - q7) / (2*dz),   # d/dz
         ])
         return gradient_para
 
@@ -250,7 +252,7 @@ def divergence_9satellite(dic_quant, quantity_name, traj_param, grid_param):
     """
     Compute the divergence-like scalar of a term along a trajectory for 9 satellites.
 
-    Applies the same second-order central difference per axis and sums the
+    Applies the same differences per axis as gradient_9satellite and sums the
     diagonal contribution to build a single scalar per (trajectory, point).
 
     Parameters:
@@ -295,9 +297,9 @@ def divergence_9satellite(dic_quant, quantity_name, traj_param, grid_param):
         q8 = dic_quant['sat_8'][quantity_name][2, :, :]
 
         divergence_para = (
-            (-q3 + 8*q0x - 8*q2 + q1) / (12*dx) +
-            (-q6 + 8*q0y - 8*q5 + q4) / (12*dy) +
-            (q7 - q8) / (2*dz)
+            (q1 - 6*q2 + 3*q0x + 2*q3) / (6*dx) +
+            (q4 - 6*q5 + 3*q0y + 2*q6) / (6*dy) +
+            (q8 - q7) / (2*dz)
         )
         return divergence_para
 

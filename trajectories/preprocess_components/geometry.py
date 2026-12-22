@@ -49,7 +49,7 @@ def _get_satellite_offsets(nbsatellite: int,
         satellite_offsets.update({
                     'sat_1': np.array([-2*gap_satellite, 0, 0], dtype=float) * c,
                     'sat_2': np.array([-gap_satellite, 0, 0], dtype=float) * c,
-                    'sat_3': np.array([0, gap_satellite, 0], dtype=float) * c,
+                    'sat_3': np.array([gap_satellite, 0, 0], dtype=float) * c,
                     'sat_4': np.array([0, -2*gap_satellite, 0], dtype=float) * c,
                     'sat_5': np.array([0, -gap_satellite, 0], dtype=float) * c,
                     'sat_6': np.array([0, gap_satellite, 0], dtype=float) * c,
@@ -61,6 +61,13 @@ def _get_satellite_offsets(nbsatellite: int,
 
 
 # ====================== Trajectory geometry helpers ======================
+
+def _unwrapped_positions(trajectory: np.ndarray, grid_param: dict) -> np.ndarray:
+    """Physical positions along the path, continuous where it crosses the periodic boundary."""
+    N = np.asarray(grid_param['N'])
+    steps = np.diff(trajectory, axis=0, prepend=trajectory[:1])
+    steps = steps - N * np.rint(steps / N).astype(int)
+    return (trajectory[0] + np.cumsum(steps, axis=0)) * np.asarray(grid_param['c'])
 
 def _compute_trajectory_coordinates(trajectory: np.ndarray,
                                     grid_param: dict,
@@ -85,13 +92,9 @@ def _compute_trajectory_coordinates(trajectory: np.ndarray,
     np.ndarray
         Physical arc length coordinates, shape (n_points,)
     """
-    lx = np.arange(grid_param['N'][0]) * grid_param['c'][0]
-    ly = np.arange(grid_param['N'][1]) * grid_param['c'][1]
-    lz = np.arange(grid_param['N'][2]) * grid_param['c'][2]
+    positions = _unwrapped_positions(trajectory, grid_param)
 
-    ltraj = tangents[:, 0] * lx[trajectory[:, 0]] + tangents[:, 1] * ly[trajectory[:, 1]] + tangents[:, 2] * lz[trajectory[:, 2]]
-    
-    return ltraj
+    return tangents[:, 0] * positions[:, 0] + tangents[:, 1] * positions[:, 1] + tangents[:, 2] * positions[:, 2]
 
 def interpolation_along_trajectory(trajectory: np.ndarray, array_data: np.ndarray, grid_param: dict) -> dict:
     """
@@ -145,19 +148,11 @@ def _compute_tangent_vectors(trajectory_func: Callable,
         Normalized tangent vectors in PHYSICAL SPACE, shape (n_points, 3)
     """
     
-    # Physical coordinates arrays
-    lx = np.arange(grid_param['N'][0]) * grid_param['c'][0]
-    ly = np.arange(grid_param['N'][1]) * grid_param['c'][1]
-    lz = np.arange(grid_param['N'][2]) * grid_param['c'][2]
-    
     # Step 1: Get trajectory in INDEX space
     all_traj_indices = trajectory_func(t_array, N=grid_param['N'], Ninterp=traj_param.get('Ninterp', 1), **kwargs)  # Shape (n_points, 3)
     
     # Step 2: Convert INDICES → PHYSICAL COORDINATES
-    all_traj_physical = np.zeros_like(all_traj_indices, dtype=float)
-    all_traj_physical[:, 0] = lx[all_traj_indices[:, 0].astype(int)]
-    all_traj_physical[:, 1] = ly[all_traj_indices[:, 1].astype(int)]
-    all_traj_physical[:, 2] = lz[all_traj_indices[:, 2].astype(int)]
+    all_traj_physical = _unwrapped_positions(all_traj_indices, grid_param)
     
     # Step 3: Compute finite differences in PHYSICAL SPACE
     tangents = np.zeros_like(all_traj_physical, dtype=float)
@@ -294,7 +289,8 @@ def combine_multiple_trajectories(trajectory_func: Callable,
     elif traj_param['trajectory_method'] == 'linear_z' or traj_param['trajectory_method'] == 'linear_minus_z':
         t = np.arange(Ninterp * N[2]) / Ninterp
     elif traj_param['trajectory_method'] == 'linear_xy':
-        t = np.arange(Ninterp * min(N[0], N[1])) / Ninterp
+        # The wrapped diagonal comes back to its first point after lcm(Nx, Ny) steps
+        t = np.arange(Ninterp * np.lcm(N[0], N[1])) / Ninterp
     
     # Get dimensions from first trajectory
     n_points = len(t)

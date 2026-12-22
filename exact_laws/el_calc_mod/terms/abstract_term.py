@@ -1,6 +1,7 @@
 from typing import List
 from numba import njit, prange, get_num_threads, set_num_threads
 import numpy as np
+import scipy.fft as sfft
 
 class AbstractTerm:
     def __init__(self):
@@ -82,6 +83,46 @@ def calc_flux_with_numba_traj(funct, n_points, n_trajectories, *quantities):
 
     return acc / n_points
 
+# Measured signals are not periodic: only the pairs inside the signal are averaged.
+@njit(parallel=True)
+def calc_source_with_numba_traj_open(funct, n_points, n_trajectories, *quantities):
+    acc = np.zeros((n_trajectories, n_points))
+    for dl in prange(n_points):
+        for t in range(n_points - dl):
+            acc[:,dl] += funct(t, t + n_points + dl, *quantities)
+        acc[:,dl] /= n_points - dl
+
+    return acc
+
+@njit(parallel=True)
+def calc_flux_with_numba_traj_open(funct, n_points, n_trajectories, *quantities):
+    acc = np.zeros((3, n_trajectories, n_points))  # 3 for x, y, z components
+    for dl in prange(n_points):
+        for t in range(n_points - dl):
+            x, y, z = funct(t, t + n_points + dl, *quantities)
+            acc[0,:,dl] += x
+            acc[1,:,dl] += y
+            acc[2,:,dl] += z
+        acc[:,:,dl] /= n_points - dl
+
+    return acc
+
+def lowpass_by_lag(n_points, *quantities, order=4):
+    """
+    For each lag dl, yield (dl, quantities low-pass filtered at the scale dl).
+
+    Same gain as scipy's filtfilt with a Butterworth filter, but each lag starts
+    from the original data and the signals are periodic. Each quantity has shape
+    (n_trajectories, 2*n_points): two signals of n_points one after the other.
+    """
+    workers = get_num_threads()
+    spectra = [sfft.rfft(q.reshape(len(q), 2, n_points), axis=-1, workers=workers) for q in quantities]
+    freq = np.tan(np.pi * sfft.rfftfreq(n_points))
+    for dl in range(n_points):
+        cutoff = np.tan(np.pi / max(dl, 3))
+        gain = 1 / (1 + (freq / cutoff)**(2 * order))
+        yield dl, [sfft.irfft(s * gain, n=n_points, axis=-1, workers=workers).reshape(len(s), -1) for s in spectra]
+
 @njit(parallel=True)
 def calc_source_with_numba_traj_filter(funct, dl, n_points, n_trajectories, *quantities):
     acc = np.zeros((n_trajectories))
@@ -93,13 +134,20 @@ def calc_source_with_numba_traj_filter(funct, dl, n_points, n_trajectories, *qua
 
 @njit(parallel=True)
 def calc_flux_with_numba_traj_filter(funct, dl, n_points, n_trajectories, *quantities):
-    acc = np.zeros((3, n_trajectories))  # 3 for x, y, z components
+    # One whole array per component: numba only sums safely across threads on whole arrays
+    acc_x = np.zeros(n_trajectories)
+    acc_y = np.zeros(n_trajectories)
+    acc_z = np.zeros(n_trajectories)
     for t in prange(n_points):
         tp = t + (n_points + dl) - n_points * (t + n_points + dl >= 2 * n_points)
         x, y, z = funct(t, tp, *quantities)
-        acc[0,:] += x
-        acc[1,:] += y
-        acc[2,:] += z
+        acc_x += x
+        acc_y += y
+        acc_z += z
+    acc = np.empty((3, n_trajectories))
+    acc[0,:] = acc_x
+    acc[1,:] = acc_y
+    acc[2,:] = acc_z
     return acc / n_points
 
 @njit(parallel=True)

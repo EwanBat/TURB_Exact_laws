@@ -5,7 +5,7 @@ import numpy as np
 from scipy.signal import butter, filtfilt
 
 from ...mathematical_tools import fourier_transform as ft
-from .abstract_term import AbstractTerm, calc_source_with_numba, calc_source_with_numba_traj, calc_source_with_numba_traj_split, calc_source_with_numba_traj_filter
+from .abstract_term import AbstractTerm, calc_source_with_numba, calc_source_with_numba_traj, calc_source_with_numba_traj_split, calc_source_with_numba_traj_filter, calc_source_with_numba_traj_open, lowpass_by_lag
 
 
 class SourceDpan(AbstractTerm):
@@ -177,8 +177,9 @@ class SourceDpan(AbstractTerm):
                        Ibx, Iby, Ibz,
                        dxvx, dyvx, dzvx,
                        dxvy, dyvy, dzvy,
-                       dxvz, dyvz, dzvz, **kwarg):
-        return calc_source_with_numba_traj(calc_in_point_with_sympy_traj, n_points, n_trajectories, Ipperp, Ippar, Ipm,
+                       dxvz, dyvz, dzvz, periodic=True, **kwarg):
+        kernel = calc_source_with_numba_traj if periodic else calc_source_with_numba_traj_open
+        return kernel(calc_in_point_with_sympy_traj, n_points, n_trajectories, Ipperp, Ippar, Ipm,
                                            Ibx, Iby, Ibz,
                                            dxvx, dyvx, dzvx,
                                            dxvy, dyvy, dzvy,
@@ -201,33 +202,8 @@ class SourceDpan(AbstractTerm):
                     dxvy, dyvy, dzvy,
                     dxvz, dyvz, dzvz, **kwarg):
         acc = np.zeros((n_trajectories, n_points))
-        order = 4
-        for dl in range(n_points):
-            if dl > 2:
-                wn = fs / dl
-            else:
-                wn = fs / 3 
-            b, a = butter(order, wn, btype='low', fs=fs)
-            Ibx = filtfilt(b, a, Ibx, axis=-1)
-            Iby = filtfilt(b, a, Iby, axis=-1)
-            Ibz = filtfilt(b, a, Ibz, axis=-1)
-            Ipperp = filtfilt(b, a, Ipperp, axis=-1)
-            Ippar = filtfilt(b, a, Ippar, axis=-1)
-            Ipm = filtfilt(b, a, Ipm, axis=-1)
-            dxvx = filtfilt(b, a, dxvx, axis=-1)
-            dyvx = filtfilt(b, a, dyvx, axis=-1)
-            dzvx = filtfilt(b, a, dzvx, axis=-1)
-            dxvy = filtfilt(b, a, dxvy, axis=-1)
-            dyvy = filtfilt(b, a, dyvy, axis=-1)
-            dzvy = filtfilt(b, a, dzvy, axis=-1)
-            dxvz = filtfilt(b, a, dxvz, axis=-1)
-            dyvz = filtfilt(b, a, dyvz, axis=-1)
-            dzvz = filtfilt(b, a, dzvz, axis=-1)
-            acc[:,dl] = calc_source_with_numba_traj_filter(calc_in_point_with_sympy_traj, dl, n_points, n_trajectories, Ipperp, Ippar, Ipm,
-                                                              Ibx, Iby, Ibz,
-                                                                dxvx, dyvx, dzvx,
-                                                                dxvy, dyvy, dzvy,
-                                                                dxvz, dyvz, dzvz)
+        for dl, filtered in lowpass_by_lag(n_points, Ipperp, Ippar, Ipm, Ibx, Iby, Ibz, dxvx, dyvx, dzvx, dxvy, dyvy, dzvy, dxvz, dyvz, dzvz):
+            acc[:,dl] = calc_source_with_numba_traj_filter(calc_in_point_with_sympy_traj, dl, n_points, n_trajectories, *filtered)
         return acc
 
     def calc_fourier(self, Ipperp, Ippar, Ipm,
