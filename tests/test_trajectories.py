@@ -109,6 +109,16 @@ def test_measured_signal_is_not_wrapped(term):
         assert np.allclose(result[..., dl], np.mean(pairs, axis=0))
 
 
+@pytest.mark.parametrize("periodic", [True, False])
+@pytest.mark.parametrize("term", ["flux_dvdbdb", "source_dpan"])
+def test_groups_of_trajectories_do_not_change_the_result(term, periodic):
+    n_trajectories, signals = 35, twice(random_signals(35, 12))
+    result = TERMS[term].calc_incr_traj(12, n_trajectories, periodic=periodic, **signals)
+    for i in range(n_trajectories):
+        alone = TERMS[term].calc_incr_traj(12, 1, periodic=periodic, **{k: s[i:i + 1] for k, s in signals.items()})
+        assert np.array_equal(result[..., i, :], alone[..., 0, :])
+
+
 def smooth_fields(N):
     rng = np.random.default_rng(0)
     X = np.meshgrid(*[2 * np.pi * np.arange(n) / n for n in N], indexing="ij")

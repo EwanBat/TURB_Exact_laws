@@ -60,6 +60,22 @@ def calc_flux_with_numba(funct, dx, dy, dz, Nx, Ny, Nz, *quantities):
 
     return [acc_x / (Nx * Ny * Nz), acc_y / (Nx * Ny * Nz), acc_z / (Nx * Ny * Nz)]
 
+def by_groups(kernel, size=16):
+    """
+    Run a trajectory kernel on small groups of trajectories, same results.
+
+    The kernels read all trajectories at one time point: a small group stored in
+    Fortran order keeps these values side by side in the processor's fast memory.
+    """
+    def run(funct, n_points, n_trajectories, *quantities):
+        return np.concatenate([
+            kernel(funct, n_points, min(size, n_trajectories - i),
+                   *(np.asfortranarray(q[i:i + size]) for q in quantities))
+            for i in range(0, n_trajectories, size)
+        ], axis=-2)
+    return run
+
+@by_groups
 @njit(parallel=True)
 def calc_source_with_numba_traj(funct, n_points, n_trajectories, *quantities):
     acc = np.zeros((n_trajectories, n_points))
@@ -70,6 +86,7 @@ def calc_source_with_numba_traj(funct, n_points, n_trajectories, *quantities):
 
     return acc / n_points
 
+@by_groups
 @njit(parallel=True)
 def calc_flux_with_numba_traj(funct, n_points, n_trajectories, *quantities):
     acc = np.zeros((3, n_trajectories, n_points))  # 3 for x, y, z components
@@ -84,6 +101,7 @@ def calc_flux_with_numba_traj(funct, n_points, n_trajectories, *quantities):
     return acc / n_points
 
 # Measured signals are not periodic: only the pairs inside the signal are averaged.
+@by_groups
 @njit(parallel=True)
 def calc_source_with_numba_traj_open(funct, n_points, n_trajectories, *quantities):
     acc = np.zeros((n_trajectories, n_points))
@@ -94,6 +112,7 @@ def calc_source_with_numba_traj_open(funct, n_points, n_trajectories, *quantitie
 
     return acc
 
+@by_groups
 @njit(parallel=True)
 def calc_flux_with_numba_traj_open(funct, n_points, n_trajectories, *quantities):
     acc = np.zeros((3, n_trajectories, n_points))  # 3 for x, y, z components
