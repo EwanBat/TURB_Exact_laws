@@ -5,6 +5,8 @@ Contains logger, initialization, parameter helper, and I/O.
 import logging
 import h5py
 
+from trajectories.output_format import H5_OPTIONS, HALF_LAGS_WARNING
+
 logger = logging.getLogger('trajectories.laws_components')
 
 
@@ -93,13 +95,16 @@ class TrajectoryLawsComputerBase:
         filename : str
             Output HDF5 file path
         """
+        n_lags = self.traj_param.get('n_lags_saved')  # None: all lags
         with h5py.File(filename, 'w') as f:
+            if n_lags:
+                f.attrs['warning'] = HALF_LAGS_WARNING
             # Save law terms with satellite groups
             law_terms_group = f.create_group('law_terms')
             for sat_name, terms_dict in dic_law_terms.items():
                 sat_group = law_terms_group.create_group(sat_name)
                 for term_key, value in terms_dict.items():
-                    sat_group.create_dataset(term_key, data=value, compression="gzip", compression_opts=9)
+                    sat_group.create_dataset(term_key, data=value[..., :n_lags], **H5_OPTIONS)
 
             # Save coefficients
             coeffs_group = f.create_group('coefficients')

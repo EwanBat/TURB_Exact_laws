@@ -33,6 +33,7 @@ from trajectories.preprocess_components.trajectories import (
     generate_all_trajectory_kwargs_linear_xy,
 )
 from trajectories.preprocess_components.geometry import combine_multiple_trajectories
+from trajectories.output_format import HALF_LAGS_WARNING
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +56,10 @@ def param_to_txt(grid_param: dict, traj_param: dict, physical_param: dict, laws:
                  filename: str = "parameters_summary.txt"):
     """
     Save grid, trajectory, and physical parameters to a JSON file (with .txt extension).
+
+    The path of every trajectory is not saved (173 GB on a full run): it follows from
+    trajectory_method, trajectory_kwargs_list and grid_param. ltraj_list keeps its first
+    trajectory only, shape (1, n_points): the lag step is the same for all of them.
 
     Parameters:
     -----------
@@ -81,6 +86,10 @@ def param_to_txt(grid_param: dict, traj_param: dict, physical_param: dict, laws:
             return str(obj.__name__)
         else:
             return obj
+
+    traj_param = {k: v for k, v in traj_param.items() if k not in ('trajectories_list', 'tangents_list')}
+    if 'ltraj_list' in traj_param:
+        traj_param['ltraj_list'] = traj_param['ltraj_list'][:1]
 
     output_data = {
         'grid_param': convert_to_serializable(grid_param),
@@ -202,12 +211,14 @@ class TrajectoryPreprocessor:
         Ninterp = config["RUN_PARAMS"].getint("Ninterp", None)
         max_workers = config["RUN_PARAMS"].getint("max_workers", np.nan)
         filter_enabled = config["RUN_PARAMS"].getboolean("filter", False)
+        half_lags = config["RUN_PARAMS"].getboolean("half_lags", False)
 
         self.run_params = {
             "method": method,
             "Ninterp": Ninterp,
             "max_workers": max_workers,
             "filter_enabled": filter_enabled,
+            "half_lags": half_lags,
         }
 
         # TRAJECTORY_PARAMS section
@@ -450,6 +461,10 @@ class TrajectoryPreprocessor:
         )
 
         self._compute_mean_params(dic_datas)
+
+        if self.run_params.get("half_lags"):
+            self.traj_param['n_lags_saved'] = self.traj_param['n_points'] // 2 + 1
+            logger.warning(f"  [WARNING] {HALF_LAGS_WARNING}")
 
         if self.verbose:
             logger.info(f"  [OK] Extraction complete: {len(dic_datas)} field quantities")

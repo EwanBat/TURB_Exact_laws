@@ -8,6 +8,7 @@ import logging
 import h5py
 from exact_laws.el_calc_mod.laws import LAWS
 from exact_laws.el_calc_mod.terms import TERMS
+from trajectories.output_format import H5_OPTIONS, HALF_LAGS_WARNING
 
 logger = logging.getLogger('trajectories.terms_components')
 
@@ -245,12 +246,14 @@ class TrajectoryTermsComputerBase:
             Output HDF5 filename
         """
 
+        n_lags = self.traj_param.get('n_lags_saved')  # None: all lags
         with h5py.File(filename, 'w') as f:
+            if n_lags:
+                f.attrs['warning'] = HALF_LAGS_WARNING
             for sat_name, terms_dict in result_terms.items():
                 sat_group = f.create_group(sat_name)
                 for term_name, term_value in terms_dict.items():
-                    sat_group.create_dataset(term_name, data=term_value,
-                        compression='gzip', compression_opts=4)
+                    sat_group.create_dataset(term_name, data=np.asarray(term_value)[..., :n_lags], **H5_OPTIONS)
 
     def _prepare_dic_param_for_terms_and_coeffs(self, dic_param: dict):
         """

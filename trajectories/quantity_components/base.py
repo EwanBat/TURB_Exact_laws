@@ -7,6 +7,7 @@ import h5py
 import logging
 
 from exact_laws.preprocessing.quantities import QUANTITIES
+from trajectories.output_format import H5_OPTIONS
 
 logger = logging.getLogger('trajectories.quantity_components')
 
@@ -176,5 +177,4 @@ class TrajectoryQuantitiesComputerBase:
             for sat_name, sat_data in dic_quant.items():
                 group = f.create_group(sat_name)
                 for var_name, data_array in sat_data.items():
-                    group.create_dataset(var_name, data=data_array,
-                                         compression="gzip", compression_opts=9)
+                    group.create_dataset(var_name, data=data_array, **H5_OPTIONS)
